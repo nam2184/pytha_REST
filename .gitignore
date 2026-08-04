@@ -1,0 +1,82 @@
+# ---------------------------------------------------------------------------
+# Caches
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[codz]
+*$py.class
+.pytest_cache/
+.cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+.hypothesis/
+.tox/
+.nox/
+cython_debug/
+
+# Coverage
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+nosetests.xml
+*.cover
+
+# ---------------------------------------------------------------------------
+# Packaging / builds
+# ---------------------------------------------------------------------------
+build/
+dist/
+sdist/
+wheels/
+*.egg-info/
+*.egg
+.eggs/
+.installed.cfg
+MANIFEST
+pip-log.txt
+pip-delete-this-directory.txt
+
+# ---------------------------------------------------------------------------
+# Virtual environments
+# ---------------------------------------------------------------------------
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+.python-version
+.direnv/
+
+# ---------------------------------------------------------------------------
+# Generated output
+# ---------------------------------------------------------------------------
+# Generated Lua clients. `generate` writes <namespace>.lua by default and every namespace this tool
+# produces ends in _client, so this cannot shadow openapi.lua / route.lua / ui.lua -- those are
+# SOURCE files here.
+*_client.lua
+
+# Ad-hoc exports from a plugin. openapi.example.json is deliberately committed as the reference
+# document; anything else is a local artifact.
+openapi.generated.json
+openapi.local.json
+openapi.real.json
+!openapi.example.json
+
+# ---------------------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------------------
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.bak
+*.tmp

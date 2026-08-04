@@ -1,0 +1,15 @@
+{
+    "Lua.runtime.version": "Lua 5.3",
+    "Lua.workspace.library": [
+        "c:\\Users\\mrowe\\.vscode\\extensions\\pytha-3d-cad.pytha-lua-support-0.5.0\\libs"
+    ],
+    "Lua.diagnostics.globals": [
+        "pytha",
+        "pyui",
+        "pyio",
+        "pyux",
+        "pygeo",
+        "pyplot",
+        "pyloc"
+    ]
+}

@@ -1,0 +1,645 @@
+{
+  "info": {
+    "description": "Generated from the pymsg router contract. TRANSPORT IS NOT HTTP: send { method, path, query, body } as a pymsg message on the topic named in each operation's `x-topic` (api or ui), with value.api_version set. Paths and methods are addressing only.",
+    "title": "Cabinet Configurator pymsg API",
+    "version": "1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "get_root",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "Service descriptor: capabilities, versions and session state.",
+        "tags": [
+          "root"
+        ]
+      }
+    },
+    "/cabinets/{type}": {
+      "get": {
+        "operationId": "get_cabinets_type",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_factory_default",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Caps limit at 25.",
+            "in": "query",
+            "name": "include_record",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Caps limit at 25.",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Case-insensitive substring.",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "description": "Case-insensitive substring.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sources",
+            "required": false,
+            "schema": {
+              "default": [
+                "local",
+                "resource",
+                "shared"
+              ],
+              "enum": [
+                "local",
+                "resource",
+                "shared"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "Every cabinet available for one type, across local presets, shipped resources and shared catalogs.",
+        "tags": [
+          "cabinets"
+        ],
+        "x-needs-session": true
+      }
+    },
+    "/cabinets/{type}/{name}": {
+      "get": {
+        "operationId": "get_cabinets_type_name",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which source to read from. Omit to search all of them in order.",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "Which source to read from. Omit to search all of them in order.",
+              "enum": [
+                "local",
+                "resource",
+                "shared",
+                "default"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "One cabinet and its serialised record, by type and name.",
+        "tags": [
+          "cabinets"
+        ],
+        "x-needs-session": true
+      }
+    },
+    "/geometry": {
+      "post": {
+        "operationId": "post_geometry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "config": {
+                    "description": "The CONFIG_FIELDS whitelist above.",
+                    "type": "object"
+                  },
+                  "dimensions": {
+                    "description": "width / height / depth.",
+                    "type": "object"
+                  },
+                  "from": {
+                    "description": "One of { ref = }, { record = } or { type = }.",
+                    "type": "object"
+                  },
+                  "group_name": {
+                    "type": "string"
+                  },
+                  "include_record": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "restore_session": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "run": {
+                    "description": "One continuous benchtop / kick across several cabinets. { benchtop = { length = 3600 }, kick = { length = 3600, spans = { 600, 900 } } } on the cabinet that leads the run; { suppressed = true } on the ones it covers. Not saved with the record.",
+                    "type": "object"
+                  },
+                  "save_as": {
+                    "description": "Also save as a local preset.",
+                    "type": "string"
+                  },
+                  "stamp": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "from"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "201": {
+            "description": "Success"
+          }
+        },
+        "summary": "Build a cabinet into the model and return its element group. The caller owns the geometry.",
+        "tags": [
+          "geometry"
+        ],
+        "x-mutating": true,
+        "x-needs-geometry": true,
+        "x-needs-session": true
+      }
+    },
+    "/globals": {
+      "get": {
+        "operationId": "get_globals",
+        "parameters": [
+          {
+            "description": "Omit for every readable section.",
+            "in": "query",
+            "name": "sections",
+            "required": false,
+            "schema": {
+              "description": "Omit for every readable section.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Also resolve this cabinet type's per-type overrides.",
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "description": "Also resolve this cabinet type's per-type overrides.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "The global configuration: bench and kick heights, depths, thicknesses, gaps.",
+        "tags": [
+          "globals"
+        ],
+        "x-needs-session": true
+      }
+    },
+    "/globals/{section}": {
+      "get": {
+        "operationId": "get_globals_section",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "One section of the global configuration.",
+        "tags": [
+          "globals"
+        ],
+        "x-needs-session": true
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "description": "Point any OpenAPI 3.1 tool at this. The transport is pymsg, not HTTP: each operation's x-topic names the message topic to send on.",
+        "operationId": "get_openapi_json",
+        "parameters": [
+          {
+            "description": "Which topic's routes to include; default all.",
+            "in": "query",
+            "name": "topic",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "Which topic's routes to include; default all.",
+              "enum": [
+                "api",
+                "ui",
+                "all"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The OpenAPI 3.1 document."
+          }
+        },
+        "summary": "OpenAPI 3.1 document generated from the route contract.",
+        "tags": [
+          "openapi.json"
+        ]
+      }
+    },
+    "/routes": {
+      "get": {
+        "operationId": "get_routes",
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "The machine-readable route contract.",
+        "tags": [
+          "routes"
+        ]
+      }
+    },
+    "/types": {
+      "get": {
+        "operationId": "get_types",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "group",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_basic",
+            "required": false,
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_panels",
+            "required": false,
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "1 base, 2 wall, 3 tall, 4 on-benchtop.",
+            "in": "query",
+            "name": "row",
+            "required": false,
+            "schema": {
+              "description": "1 base, 2 wall, 3 tall, 4 on-benchtop.",
+              "maximum": 4,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "Every cabinet type, with its label, row, group and storage folder.",
+        "tags": [
+          "types"
+        ]
+      }
+    },
+    "/types/{key}": {
+      "get": {
+        "operationId": "get_types_key",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "One cabinet type in full: defaults, editable field keys, capabilities.",
+        "tags": [
+          "types"
+        ]
+      }
+    },
+    "/types/{key}/overrides": {
+      "get": {
+        "operationId": "get_types_key_overrides",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Omit for every overridable field.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "description": "Omit for every overridable field.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Only the fields this cabinet has pinned.",
+            "in": "query",
+            "name": "overridden_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only the fields this cabinet has pinned.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "What a type's live cabinet holds field by field, and whether the value is pinned or inherited.",
+        "tags": [
+          "types"
+        ],
+        "x-needs-session": true
+      },
+      "patch": {
+        "operationId": "patch_types_key_overrides",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "clear": {
+                    "description": "Field names to un-pin. The global value is re-resolved immediately.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rebuild": {
+                    "default": false,
+                    "description": "Redraw this type's cabinet so the change is visible.",
+                    "type": "boolean"
+                  },
+                  "set": {
+                    "description": "field = value. Writes the value AND pins it against the next rebuild.",
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "Pin fields on a type's live cabinet, or release them back to the global configuration.",
+        "tags": [
+          "types"
+        ],
+        "x-mutating": true,
+        "x-needs-session": true
+      }
+    },
+    "/ui": {
+      "post": {
+        "operationId": "post_ui",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "autosave_defaults": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "config": {
+                    "description": "The per-cabinet override whitelist.",
+                    "type": "object"
+                  },
+                  "dimensions": {
+                    "description": "width / height / depth, applied first.",
+                    "type": "object"
+                  },
+                  "harvest": {
+                    "default": true,
+                    "description": "Hand the resulting geometry to the caller.",
+                    "type": "boolean"
+                  },
+                  "include_globals": {
+                    "default": true,
+                    "description": "Report the global config as it stands after the edit.",
+                    "type": "boolean"
+                  },
+                  "include_record": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "on_close": {
+                    "default": "keep",
+                    "enum": [
+                      "keep",
+                      "dispose"
+                    ],
+                    "type": "string"
+                  },
+                  "panel": {
+                    "description": "Which panel to open on.",
+                    "enum": [
+                      "global_settings",
+                      "library",
+                      "internals",
+                      "carcass",
+                      "internals_divider",
+                      "externals",
+                      "hardware",
+                      "insert",
+                      "cabinet_visibility",
+                      "layers",
+                      "metadata",
+                      "library_share"
+                    ],
+                    "type": "string"
+                  },
+                  "record": {
+                    "description": "A serialised runtime, as GET /cabinets/{type}/{name} returns.",
+                    "type": "object"
+                  },
+                  "ref": {
+                    "description": "Or address one in the library instead.",
+                    "type": "string"
+                  },
+                  "restore_session": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "description": "Or open the factory default for a type.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "Success"
+          }
+        },
+        "summary": "BLOCKS: opens the Cabinet Configurator on a cabinet and returns what the user made.",
+        "tags": [
+          "ui"
+        ],
+        "x-mutating": true,
+        "x-needs-geometry": true,
+        "x-needs-session": true
+      }
+    }
+  },
+  "x-pymsg": {
+    "api_version": 2,
+    "envelope": {
+      "subject": [
+        "method",
+        "path",
+        "query",
+        "body"
+      ],
+      "value": [
+        "api_version",
+        "client"
+      ]
+    },
+    "publisher": "70E9C62E-E0C1-4AD4-8746-2AD93CFFEEA0",
+    "topic": "70E9C62E-E0C1-4AD4-8746-2AD93CFFEEA0/CABINET-API-1"
+  }
+}

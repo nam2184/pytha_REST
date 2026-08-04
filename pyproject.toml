@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytha-REST"
+version = "0.1.0"
+description = "Generate a Lua pymsg client from a schemagen OpenAPI 3.1 document"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+# lupa embeds a Lua interpreter. Generation itself is stdlib only; lupa is what lets `--trace` run
+# the generated client for real, and the test suite execute it rather than grep it. The lupa-backed
+# tests skip cleanly when it is absent.
+trace = ["lupa>=2"]
+test = ["pytest>=7", "lupa>=2"]
+
+[project.scripts]
+pytha-REST = "pytha_REST.core.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pytha_REST*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
