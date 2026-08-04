@@ -42,7 +42,7 @@ LUA_SHADOWED = frozenset(
 #: on an explicit operationId.
 LUA_CLIENT_RESERVED = frozenset(
     """
-    invoke handlers available use selected forget hooks client
+    invoke handlers available use selected forget hooks middleware list
     TOPIC PUBLISHER API_VERSION STORAGE_KEY GENERATOR SERVICE SERVICE_VERSION OPERATIONS
     """.split()
 )

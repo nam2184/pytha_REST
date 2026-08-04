@@ -242,6 +242,8 @@ REJECTED: dict[str, tuple[dict, str]] = {
     "operationId shadows available": (doc({"/x": {"get": op("available")}}), "client's own surface"),
     "operationId shadows use": (doc({"/x": {"get": op("use")}}), "client's own surface"),
     "operationId shadows hooks": (doc({"/x": {"get": op("hooks")}}), "client's own surface"),
+    "operationId shadows middleware": (doc({"/x": {"get": op("middleware")}}), "client's own surface"),
+    "operationId shadows list": (doc({"/x": {"get": op("list")}}), "client's own surface"),
     "operationId shadows TOPIC": (doc({"/x": {"get": op("TOPIC")}}), "client's own surface"),
     "operationId shadows OPERATIONS": (doc({"/x": {"get": op("OPERATIONS")}}), "client's own surface"),
     "repeated path param": (doc({"/a/{x}/{x}": {"get": op("g")}}), "repeats a path parameter"),

@@ -277,6 +277,43 @@ Names that would shadow something the client calls are suffixed — `/cabinets/{
 - Element handles and path handles cross pymsg **natively** — pass them straight through, never
   serialise them. Functions do not cross; they arrive as `nil`.
 
+### Middleware
+
+`M.middleware.use({ before = fn, after = fn })` registers a callback on the chain. The chain runs
+FIFO; every registered `before` runs unless one returns exactly `false`, which aborts the call and
+skips the `after` chain. A returned table from a `before` replaces the request for the next
+callback and for `send_message`. `after` callbacks see `(ok, value, meta, operation_id)` and may
+return a replacement triple (or `nil` to pass through).
+
+```lua
+-- Add headers to every outbound call
+client.middleware.use({
+    before = function(req, env, op) req.headers = req.headers or {} end,
+})
+
+-- Log every successful response
+client.middleware.use({
+    after = function(ok, value, meta, op)
+        if ok then print(op .. ": " .. tostring(value.status or "ok")) end
+    end,
+})
+
+-- Replace the transport for a single operation
+client.middleware.use({
+    before = function(req, env, op)
+        if op == "send_draft" then return false end  -- short-circuit, no send
+    end,
+})
+```
+
+`M.middleware.list()` returns a copy of the chain for introspection. The legacy `M.hooks.before`
+and `M.hooks.after` slots are still honoured for this release: whatever's set on them at first
+`invoke` is captured by an internal bridge and runs as the last chain entry, so modern
+`use({...})` callbacks fire first.
+
+A callback of the wrong type on the chain (typo, wrong shape) is **silently skipped** with a
+stderr note rather than raised — a bad registration never breaks subsequent calls.
+
 ## Tests
 
 ```bash
