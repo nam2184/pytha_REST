@@ -1,7 +1,10 @@
 # pytha-REST
 
-Codegen for the Cabinet Configurator **pymsg** API: an OpenAPI 3.1 document in, a ready-to-drop
-**Lua client** out.
+Codegen for **pymsg** APIs in PYTHA: an OpenAPI 3.1 document in, a ready-to-drop **Lua client** out.
+
+Any plugin that exposes a REST-style router over a pymsg message handler can be described as an
+OpenAPI document and consumed from another plugin without a compile-time or load-time dependency
+between them. This turns that document into the client.
 
 The transport is not HTTP. A generated call becomes
 
@@ -14,7 +17,7 @@ ecosystem works, and the client is what translates that shape back into messages
 
 ## The two halves
 
-**`pytha_REST/` — the generator (Python 3.11+, stdlib only).** A CLI that reads `openapi.json` and
+**`pytha_REST/` — the generator (Python 3.11+, stdlib only).** A CLI that reads any openapi schema file and
 writes a Lua client. Runs outside PYTHA, so it needs no plugin and no sandbox.
 
 **`openapi.lua` / `route.lua` / `ui.lua` — the exporter (Lua).** These live in the plugin and
