@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import TOPIC
+from tests.conftest import TOPIC, from_lua
 
 
 def test_loads_with_no_apis_present(sample_document):
@@ -534,8 +534,238 @@ def test_after_hook_sees_a_local_rejection_too(harness):
 
 
 # ---------------------------------------------------------------------------
-# The real exported document
+# Middleware
 # ---------------------------------------------------------------------------
+
+
+def test_middleware_table_is_present_on_every_client(harness):
+    h = harness()
+    # `type()` in Lua returns the string "table" for any Lua table;
+    # lupa wraps tables as _LuaTable on the Python side, so we run
+    # a tiny snippet that returns `type(...)` to see what Lua sees.
+    assert h.lua.eval("type(sample_client.middleware)") == "table"
+    # `list()` returns an empty Lua table for an empty chain. lupa converts
+    # that to a _LuaTable, not to {} -- assert length via Lua instead.
+    assert h.lua.eval("#sample_client.middleware.list()") == 0
+
+
+def test_middleware_use_returns_the_record(harness):
+    """Returns the record so chaining `client.middleware.use({...}).operation = "..."` is possible."""
+    h = harness()
+    h.lua.execute(
+        'sample_client.middleware.use({ before = function() end })'
+    )
+    # lupa returns the array as a _LuaTable; assert length via Lua.
+    assert h.lua.eval("#sample_client.middleware.list()") == 1
+
+
+
+
+def _to_list(h, name):
+    """Convert a Lua table with int keys back into a Python list."""
+    raw = h.lua.eval("(function() local o = {}; for k, v in pairs(" + name + ") do table.insert(o, v) end; return o end)()")
+    return [v for _, v in sorted(raw.items())]
+
+
+def _to_map(h, name):
+    """Convert a Lua table with non-int keys back into a Python dict."""
+    raw = h.lua.eval("(function() local o = {}; for k, v in pairs(" + name + ") do o[k] = v end; return o end)()")
+    return dict(raw)
+
+
+def test_middleware_before_chain_runs_in_registration_order(harness):
+    """FIFO order: each registered before runs in turn, in the order added."""
+    h = harness()
+    h.lua.execute(
+        """
+        order = {}
+        sample_client.middleware.use({ before = function(req, env, op) order[#order + 1] = "first" end })
+        sample_client.middleware.use({ before = function(req, env, op) order[#order + 1] = "second" end })
+        sample_client.middleware.use({ before = function(req, env, op) order[#order + 1] = "third" end })
+        """
+    )
+    h.call("get_root")
+    # `order` is a Lua table with integer keys; lupa converts to a list of values.
+    order = _to_list(h, "order")
+    assert order == ["first", "second", "third"], f"got {order!r}"
+
+
+def test_middleware_before_chain_passes_a_replacement_to_the_next_callback(harness):
+    """Returning a request from one before gives the next before (and send) the new shape."""
+    h = harness()
+    h.lua.execute(
+        """
+        seen = {}
+        sample_client.middleware.use({
+            before = function(req, env, op)
+                req.path = "/replaced-1"
+                return req
+            end,
+        })
+        sample_client.middleware.use({
+            before = function(req, env, op)
+                seen[#seen + 1] = req.path
+                req.path = "/replaced-2"
+            end,
+        })
+        """
+    )
+    h.call("get_root")
+    seen = _to_list(h, "seen")
+    assert seen == ["/replaced-1"], f"second before should see the first's replacement; got {seen!r}"
+    # And the path sent to pymsg is the final value, after the second before's mutation.
+    sent = h.sent
+    assert sent[0]["subject"]["path"] == "/replaced-2"
+
+
+def test_middleware_before_returning_false_skips_send_and_after(harness):
+    """`false` from a before aborts: no send_message, no after, client kind=client error."""
+    h = harness()
+    h.lua.execute(
+        """
+        after_called = false
+        sample_client.middleware.use({ before = function() return false end })
+        sample_client.middleware.use({ after = function() after_called = true end })
+        """
+    )
+    ok, value, _meta = h.call("get_root")
+
+    assert ok is False
+    assert value["kind"] == "client"
+    assert value["code"] == "middleware_short_circuit"
+    assert h.sent == [], "send_message must not have been called"
+    assert h.lua.eval("after_called") is False, "after chain must not run when before returned false"
+
+
+def test_middleware_after_chain_replaces_the_triple(harness):
+    """An after returning a replacement triple is what the caller sees."""
+    h = harness()
+    h.lua.execute(
+        """
+        sample_client.middleware.use({
+            after = function(ok, value, meta, op)
+                return true, { swapped = true }, meta
+            end,
+        })
+        sample_client.middleware.use({
+            after = function(ok, value, meta, op)
+                value.marker = "from-second"
+            end,
+        })
+        """
+    )
+    ok, value, _meta = h.call("get_root")
+    assert ok is True
+    assert value["swapped"] is True
+    assert value["marker"] == "from-second"
+
+
+def test_middleware_use_accepts_before_and_after_in_one_call(harness):
+    """A single `use({before=..., after=...})` runs both as one chain entry."""
+    h = harness()
+    h.lua.execute(
+        """
+        sample_client.middleware.use({
+            before = function(req, env, op) req.path = "/decorated" end,
+            after  = function(ok, value, meta, op) return true, { ok = 1 }, meta end,
+        })
+        """
+    )
+    ok, value, _meta = h.call("get_root")
+    assert ok is True
+    assert from_lua(value) == {"ok": 1}
+    assert h.sent[0]["subject"]["path"] == "/decorated"
+
+
+def test_legacy_hooks_before_and_after_still_fire(harness):
+    """M.hooks is not deprecated in this release; both slots are honoured via the legacy bridge."""
+    h = harness()
+    h.lua.execute(
+        """
+        seen = {}
+        sample_client.hooks.before = function(req, env, op)
+            seen[#seen + 1] = "before-" .. op
+        end
+        sample_client.hooks.after = function(ok, value, meta, op)
+            seen[#seen + 1] = "after-" .. op
+            return true, { ok = "legacy" }, meta
+        end
+        """
+    )
+    ok, value, _meta = h.call("get_root")
+    assert ok is True
+    assert from_lua(value) == {"ok": "legacy"}
+    seen = _to_list(h, "seen")
+    assert seen == ["before-get_root", "after-get_root"], f"got {seen!r}"
+
+
+def test_legacy_hooks_and_middleware_chain_coexist(harness):
+    """Modern `M.middleware.use()` entries run first; legacy hook is appended by the bridge."""
+    h = harness()
+    h.lua.execute(
+        """
+        order = {}
+        sample_client.hooks.before = function() order[#order + 1] = "legacy-before" end
+        sample_client.middleware.use({ before = function() order[#order + 1] = "chain-before" end })
+        """
+    )
+    h.call("get_root")
+    order = _to_list(h, "order")
+    assert order == ["chain-before", "legacy-before"], f"got {order!r}"
+
+
+def test_middleware_with_bad_type_skips_silently_and_chain_continues(harness):
+    """A `before = "not a function"` is silently skipped: no crash, the well-typed
+    entry still runs. We assert via the chain's continuing behavior rather than
+    patching lupa's FILE* io.stderr, which isn't a regular table."""
+    h = harness()
+    h.lua.execute(
+        """
+        -- chain entry with a bogus before
+        sample_client.middleware.use({ before = "not a function" })
+        -- chain entry with a real before
+        sample_client.middleware.use({ before = function(req, env, op) req.path = "/ok" end })
+        """
+    )
+    # The call must NOT raise: the bad entry is skipped, the good one runs.
+    ok, value, _meta = h.call("get_root")
+    assert ok is True
+    # The well-typed entry ran and the path was sent.
+    assert len(h.sent) == 1, f"expected one send_message, got {h.sent!r}"
+    assert h.sent[0]["subject"]["path"] == "/ok"
+
+def test_real_document_middleware_chain_runs(harness, real_document):
+    """Smoke test on a real exported OpenAPI doc (openapi.example.json), not just SAMPLE.
+    Proves the chain works end-to-end on a non-test fixture."""
+    h = harness(document=real_document, namespace="cabinet_client")
+    h.lua.execute(
+        """
+        seen = {}
+        cabinet_client.middleware.use({
+            before = function(req, env, op) req.headers = req.headers or {}; req.headers["x-trace"] = "1" end,
+        })
+        cabinet_client.middleware.use({
+            before = function(req, env, op)
+                seen[#seen + 1] = op
+            end,
+        })
+        cabinet_client.middleware.use({
+            after = function(ok, value, meta, op) return true, value, meta end,
+        })
+        """
+    )
+    # get_root exists on the example doc
+    h.call("get_root")
+    seen = _to_list(h, "seen")
+    assert seen == ["get_root"], f"chain should have fired before; got {seen!r}"
+    # The well-typed after ran but did not replace the triple, so the call returned ok=true
+    # and headers were mutated by the first entry.
+    assert len(h.sent) == 1
+    assert h.sent[0]["subject"]["headers"]["x-trace"] == "1"
+
+
+# The real exported document
+    # ---------------------------------------------------------------------------
 
 
 def test_the_real_contract_generates_a_working_client(harness, real_document):

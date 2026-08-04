@@ -343,8 +343,38 @@ M.STORAGE_KEY = M.STORAGE_KEY or __STORAGE_KEY__
 
 ---Request/response hooks. `before(request, envelope, operation_id)` may mutate either table, or
 ---return a replacement request. `after(ok, value, meta, operation_id)` may return a replacement
----(ok, value, meta) triple; returning nothing passes the original through.
+---(ok, value, meta) triple; returning nothing passes the original through. ONE callback per slot --
+---for N callbacks, use `M.middleware.use({...})` (preferred for new code).
 M.hooks = M.hooks or {}
+
+---Request/response middleware. `before(request, envelope, operation_id)` and
+---`after(ok, value, meta, operation_id)` keep the same signatures as the legacy
+---hooks above; the difference is that N callbacks can be registered and they run
+---FIFO. `use({ before = ..., after = ... })` returns the record it created so
+---callers can carry a handle to it. Returning `false` from a `before` skips
+---send_message and skips the `after` chain; otherwise every registered `before`
+---runs and any returned table replaces the request for the next callback and
+---for `send_message`. `list()` returns a copy of the chain -- an entry
+---whose `before`/`after` is not a function is silently skipped with a stderr
+---note rather than raising, so a typo at registration does not break every
+---subsequent call. NOTE: `M.middleware._chain` is the live storage; prefer
+---`M.middleware.list()` for introspection.
+M.middleware = M.middleware or { _chain = {} }
+M.middleware.use = function(record)
+	if type(record) ~= "table" then
+		error("middleware.use: a table is required", 2)
+	end
+	local index = #M.middleware._chain + 1
+	M.middleware._chain[index] = record
+	return record
+end
+M.middleware.list = function()
+	local out = {}
+	for index, entry in ipairs(M.middleware._chain or {}) do
+		out[index] = entry
+	end
+	return out
+end
 
 local state = { address = nil, checked_storage = false }
 
@@ -634,6 +664,60 @@ end
 -- Transport
 -- ---------------------------------------------------------------------------
 
+---Run the middleware chain. For `before`: each entry's `before` (if any) gets
+---the (possibly already-mutated) request; a returned table replaces it for the
+---next callback; returning exactly `false` aborts the call and skips send.
+---For `after`: each entry's `after` (if any) gets the (possibly already-mutated)
+---triple; a non-nil first return replaces the triple; nil passes through.
+---An entry whose function is not callable (typo, wrong type) is silently
+---skipped with a stderr note -- a bad registration does not break every
+---subsequent call.
+---@param kind "before"|"after"
+---@param a any
+---@param b any
+---@param c any
+---@return any a
+---@return any b
+---@return any c
+---@return boolean short_circuited
+---Honour legacy `M.hooks.before` / `M.hooks.after` if a caller set them BEFORE this file
+---loaded (load order is undefined in PYTHA). Re-checking on every call would let callers swap
+---the slot at runtime, which is a footgun; we only honour what was present at first call.
+---Installed as the last chain entry so modern `M.middleware.use({...})` entries run first; the
+---legacy slot is the fallback.
+local legacy_bridge_installed = false
+local function install_legacy_bridge()
+	if legacy_bridge_installed then return end
+	legacy_bridge_installed = true
+	if type(M.hooks.before) == "function" or type(M.hooks.after) == "function" then
+		M.middleware._chain[#M.middleware._chain + 1] = {
+			before = M.hooks.before,
+			after = M.hooks.after,
+		}
+	end
+end
+
+local function run_chain(kind, a, b, c, operation_id)
+	for index, entry in ipairs(M.middleware._chain or {}) do
+		local fn = entry[kind]
+		if type(fn) == "function" then
+			local r1, r2, r3 = fn(a, b, c, operation_id)
+			if kind == "before" then
+				if r1 == false then
+					return a, b, c, true
+				end
+				if type(r1) == "table" then a = r1 end
+			else
+				if r1 ~= nil then a, b, c = r1, r2, r3 end
+			end
+		elseif fn ~= nil then
+			local what = type(fn)
+			io.stderr:write("middleware: " .. kind .. " in chain entry " .. index .. " is not a function (got " .. what .. "); skipping\\n")
+		end
+	end
+	return a, b, c, false
+end
+
 local function send(request, envelope)
 	if type(pymsg) ~= "table" or type(pymsg.send_message) ~= "function" then
 		return fail("client", "pymsg is unavailable -- this client needs PYTHA V26 or newer")
@@ -755,20 +839,19 @@ function M.invoke(operation_id, path_values, opts)
 	local envelope = { api_version = M.API_VERSION }
 	if M.client ~= nil then envelope.client = M.client end
 
-	if type(M.hooks.before) == "function" then
-		local replaced = M.hooks.before(request, envelope, operation_id)
-		if type(replaced) == "table" then request = replaced end
+	install_legacy_bridge()
+	local request, envelope, _, short_circuited = run_chain("before", request, envelope, operation_id, operation_id)
+
+	if short_circuited then
+		return fail("client", operation_id .. ": short-circuited by middleware", { code = "middleware_short_circuit" })
 	end
 
 	local ok, value, meta = send(request, envelope)
 
-	if type(M.hooks.after) == "function" then
-		local hooked_ok, hooked_value, hooked_meta = M.hooks.after(ok, value, meta, operation_id)
-		if hooked_ok ~= nil then return hooked_ok, hooked_value, hooked_meta end
-	end
-	return ok, value, meta
+	local final_ok, final_value, final_meta = run_chain("after", ok, value, meta, operation_id, operation_id)
+	return final_ok, final_value, final_meta
 end
-'''.strip("\n")
+'''.strip("\\n")
 
 
 def _header_lines(contract: Contract, namespace: str, generator: str) -> list[str]:
